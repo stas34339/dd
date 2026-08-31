@@ -1,0 +1,127 @@
+﻿using System;
+using System.Threading;
+using System.Threading.Tasks;
+using Telegram.Bot;
+using Telegram.Bot.Exceptions;
+using Telegram.Bot.Polling;
+using Telegram.Bot.Types;
+using Telegram.Bot.Types.Enums;
+using Telegram.Bot.Types.ReplyMarkups;
+
+// ==========================================
+// 1. КОНФИГУРАЦИЯ (Впиши свои данные)
+// ==========================================
+const string BotToken = "8822182020:AAHpY1mdz4dX6rad2XdPDe_acpCZMWR0Ebg"; 
+const long MyChatId = 1192797521; // Твой Chat ID (от @userinfobot)
+const string WebAppUrl = "https://stas34339.github.io/lv/"; // Ссылка на твой HTML
+
+var botClient = new TelegramBotClient(BotToken);
+using var cts = new CancellationTokenSource();
+
+var receiverOptions = new ReceiverOptions { AllowedUpdates = [UpdateType.Message] };
+
+botClient.StartReceiving(
+    updateHandler: HandleUpdateAsync,
+    errorHandler: HandleErrorAsync,
+    receiverOptions: receiverOptions,
+    cancellationToken: cts.Token
+);
+
+var me = await botClient.GetMe(cts.Token);
+Console.WriteLine($"Бот @{me.Username} успешно запущен!");
+Console.WriteLine("Ожидание сообщений... Нажми Ctrl+C для остановки.");
+
+await Task.Delay(-1, cts.Token);
+
+// ==========================================
+// 2. ОБРАБОТЧИК СООБЩЕНИЙ
+// ==========================================
+async Task HandleUpdateAsync(ITelegramBotClient bot, Update update, CancellationToken ct)
+{
+    if (update.Message is not { } message) return;
+    var chatId = message.Chat.Id;
+
+    try
+    {
+        // 1. ДЕВУШКА НАЖИМАЕТ /start
+        // 1. ДЕВУШКА НАЖИМАЕТ /start
+        if (message.Text == "/start")
+        {
+            Console.WriteLine($"[ЛОГ] Отправляем стартовую кнопку в чат {chatId}");
+            
+            // 🔥 МАГИЯ ПРОТИВ КЭША: Добавляем текущее время к ссылке
+            var freshUrl = $"{WebAppUrl}?v={DateTime.Now.Ticks}";
+            var webAppInfo = new WebAppInfo { Url = freshUrl };
+            
+            var keyboard = new ReplyKeyboardMarkup(new[]
+            {
+                new[] { KeyboardButton.WithWebApp("Открыть послание 💌", webAppInfo) }
+            })
+            {
+                ResizeKeyboard = true
+            };
+
+            await bot.SendMessage(
+                chatId: chatId,
+                text: "Привет! У меня для тебя есть кое-что особенное.\n\nНажми на кнопку внизу экрана ✨",
+                replyMarkup: keyboard,
+                cancellationToken: ct
+            );
+            return;
+        }
+
+        // 2. ДЕВУШКА СОХРАНИЛА БИЛЕТ В WEB-ПРИЛОЖЕНИИ
+        if (message.Type == MessageType.WebAppData || message.WebAppData != null)
+        {
+            Console.WriteLine($"[ЛОГ] ✅ ДАННЫЕ УСПЕШНО ПОЛУЧЕНЫ ОТ WEB-APP!");
+
+            var removeKeyboard = new ReplyKeyboardRemove();
+
+            // Текст билета (Используем HTML-теги, чтобы бот не выдавал ошибку)
+            var ticketMessage = 
+                "💌 <b>ТВОЙ БИЛЕТ НА ИДЕАЛЬНОЕ СВИДАНИЕ</b> 💌\n\n" +
+                "📅 <b>Дата:</b> 26.08.26\n" +
+                "🕖 <b>Время:</b> 19:00\n" +
+                "📍 <b>Место:</b> Очень красивое кафе 🤫\n\n" +
+                "👗 <b>Дресс-код:</b> Быть красиво одетой\n" +
+                "✨ <b>Настроение:</b> Замечательное\n\n" +
+                "Просто будь готова, а остальное я беру на себя. Жди меня! ❤️";
+
+            // Отправляем ей билет
+            await bot.SendMessage(
+                chatId: chatId,
+                text: ticketMessage,
+                parseMode: ParseMode.Html, // Без этого будет ошибка!
+                replyMarkup: removeKeyboard,
+                cancellationToken: ct
+            );
+            Console.WriteLine($"[ЛОГ] ✅ Билет отправлен девушке в чат!");
+
+            // Отправляем уведомление тебе
+            if (chatId != MyChatId)
+            {
+                var notifyText = "🎉 <b>ОНА СОГЛАСИЛАСЬ!</b>\nБилет сохранен. Жди 26.08.26!";
+                await bot.SendMessage(
+                    chatId: MyChatId,
+                    text: notifyText,
+                    parseMode: ParseMode.Html,
+                    cancellationToken: ct
+                );
+                Console.WriteLine($"[ЛОГ] ✅ Уведомление отправлено тебе!");
+            }
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"[ОШИБКА] {ex.Message}");
+    }
+}
+
+// ==========================================
+// 3. ОБРАБОТЧИК ОШИБОК
+// ==========================================
+Task HandleErrorAsync(ITelegramBotClient bot, Exception exception, CancellationToken ct)
+{
+    Console.WriteLine($"[ОШИБКА TELEGRAM API] {exception.Message}");
+    return Task.CompletedTask;
+}
